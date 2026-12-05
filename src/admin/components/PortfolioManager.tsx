@@ -21,8 +21,10 @@ import {
 import {
   CMS_PORTFOLIO_CATEGORIES,
   type CmsPortfolioCategory,
-  type PortfolioProjectInput,
-  type PortfolioProjectRow,
+} from '../../data/siteConfig';
+import type {
+  PortfolioProjectInput,
+  PortfolioProjectRow,
 } from '../../types/cms';
 import { reorderArray } from '../utils/reorder';
 import { ConfirmDialog } from './ConfirmDialog';

@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
+  Loader2,
   Mail,
   MapPin,
   Phone,
+  RefreshCw,
   Send,
 } from 'lucide-react';
 import { SITE_CONFIG } from '../data/siteConfig';
 import { useReveal } from '../hooks/useReveal';
 import { trackSiteEvent } from '../lib/analytics';
+import { submitConsultationInquiry } from '../services/inquiriesApi';
 
 export interface PrefillInquiry {
   projectType: string;
@@ -58,7 +61,7 @@ const BUDGET_RANGES = [
   '₹25 Lakhs+',
 ];
 
-function validateField(name: keyof FormValues, value: string): string {
+function validateField(name: keyof FormValues, value: string, allValues?: FormValues): string {
   const trimmed = value.trim();
   switch (name) {
     case 'name':
@@ -66,19 +69,26 @@ function validateField(name: keyof FormValues, value: string): string {
       if (trimmed.length < 2) return 'Name must be at least 2 characters.';
       return '';
     case 'phone': {
-      if (!trimmed) return 'Please enter a phone or WhatsApp number.';
+      const otherEmail = allValues?.email.trim() ?? '';
+      if (!trimmed) {
+        return otherEmail ? '' : 'Please enter a phone number or email address.';
+      }
       const digits = trimmed.replace(/\D/g, '');
       if (digits.length < 10 || digits.length > 15) {
         return 'Please enter a valid 10-digit phone number.';
       }
       return '';
     }
-    case 'email':
-      if (!trimmed) return 'Please enter your email address.';
+    case 'email': {
+      const otherPhone = allValues?.phone.trim() ?? '';
+      if (!trimmed) {
+        return otherPhone ? '' : 'Please enter an email address or phone number.';
+      }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
         return 'Please enter a valid email address.';
       }
       return '';
+    }
     case 'projectType':
       if (!trimmed) return 'Please select a project type.';
       return '';
@@ -94,12 +104,25 @@ function validateField(name: keyof FormValues, value: string): string {
   }
 }
 
+function validateFormValues(values: FormValues): FormErrors {
+  const nextErrors: FormErrors = {};
+  (Object.keys(values) as (keyof FormValues)[]).forEach((key) => {
+    const err = validateField(key, values[key], values);
+    if (err) nextErrors[key] = err;
+  });
+  return nextErrors;
+}
+
 export function Contact({ prefill }: ContactProps) {
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
+  const [botcheck, setBotcheck] = useState('');
   const [errors, setErrors] = useState<FormErrors>({});
   const [touched, setTouched] = useState<Partial<Record<keyof FormValues, boolean>>>({});
   const [submittedData, setSubmittedData] = useState<FormValues | null>(null);
   const [formBannerError, setFormBannerError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const { ref, visible } = useReveal(0.08);
 
@@ -107,6 +130,7 @@ export function Contact({ prefill }: ContactProps) {
     if (!prefill) return;
     setSubmittedData(null);
     setFormBannerError('');
+    setSubmitError('');
     setValues((prev) => ({
       ...prev,
       projectType: prefill.projectType || prev.projectType,
@@ -128,12 +152,32 @@ export function Contact({ prefill }: ContactProps) {
   ) => {
     const { name, value } = e.target;
     const key = name as keyof FormValues;
-    setValues((prev) => ({ ...prev, [key]: value }));
-    if (touched[key]) {
-      const err = validateField(key, value);
-      setErrors((prev) => ({ ...prev, [key]: err }));
+    const nextValues = { ...values, [key]: value };
+    setValues(nextValues);
+
+    if (touched[key] || ((key === 'phone' || key === 'email') && (touched.phone || touched.email))) {
+      setErrors((prev) => {
+        const updated = { ...prev };
+        if (touched[key]) {
+          updated[key] = validateField(key, value, nextValues);
+        }
+        if (key === 'phone' || key === 'email') {
+          if (touched.phone || nextValues.phone.trim()) {
+            updated.phone = validateField('phone', nextValues.phone, nextValues);
+          } else {
+            updated.phone = '';
+          }
+          if (touched.email || nextValues.email.trim()) {
+            updated.email = validateField('email', nextValues.email, nextValues);
+          } else {
+            updated.email = '';
+          }
+        }
+        return updated;
+      });
     }
     if (formBannerError) setFormBannerError('');
+    if (submitError) setSubmitError('');
   };
 
   const handleBlur = (
@@ -142,45 +186,64 @@ export function Contact({ prefill }: ContactProps) {
     const { name, value } = e.target;
     const key = name as keyof FormValues;
     setTouched((prev) => ({ ...prev, [key]: true }));
-    const err = validateField(key, value);
+    const err = validateField(key, value, values);
     setErrors((prev) => ({ ...prev, [key]: err }));
   };
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const nextErrors: FormErrors = {};
-    const allTouched: Partial<Record<keyof FormValues, boolean>> = {};
+  const performSubmit = async () => {
+    if (submittingRef.current) return;
 
+    const allTouched: Partial<Record<keyof FormValues, boolean>> = {};
     (Object.keys(values) as (keyof FormValues)[]).forEach((key) => {
       allTouched[key] = true;
-      const err = validateField(key, values[key]);
-      if (err) nextErrors[key] = err;
     });
+    const nextErrors = validateFormValues(values);
 
     setTouched(allTouched);
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
       setFormBannerError('Please review the highlighted fields before submitting.');
+      setSubmitError('');
       return;
     }
 
     setFormBannerError('');
-    void trackSiteEvent('contact_submit', values.projectType || 'Consultation Request');
-    setSubmittedData({ ...values });
-    setValues(INITIAL_VALUES);
-    setTouched({});
-    setErrors({});
+    setSubmitError('');
+    submittingRef.current = true;
+    setIsSubmitting(true);
+
+    const payloadSnapshot = { ...values };
+    try {
+      const result = await submitConsultationInquiry({
+        ...payloadSnapshot,
+        botcheck,
+      });
+
+      if (!result.blockedAsBot) {
+        void trackSiteEvent('contact_submit', payloadSnapshot.projectType || 'Consultation Request');
+      }
+
+      setSubmittedData(payloadSnapshot);
+      setValues(INITIAL_VALUES);
+      setBotcheck('');
+      setTouched({});
+      setErrors({});
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to send your consultation request right now. Please check your connection and try again.',
+      );
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
-  const buildMailtoHref = (data: FormValues) => {
-    const subject = encodeURIComponent(
-      `Consultation Request: ${data.projectType} — ${data.name}`,
-    );
-    const body = encodeURIComponent(
-      `Name: ${data.name}\nPhone: ${data.phone}\nEmail: ${data.email}\nProject Type: ${data.projectType}\nBudget Range: ${data.budgetRange}\n\nMessage:\n${data.message}`,
-    );
-    return `mailto:${SITE_CONFIG.email}?subject=${subject}&body=${body}`;
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void performSubmit();
   };
 
   return (
@@ -300,32 +363,28 @@ export function Contact({ prefill }: ContactProps) {
                 </h3>
                 <p className="mt-3 text-sm leading-relaxed text-[#4A4742]">
                   Thank you, <span className="font-semibold text-[#1F1F1F]">{submittedData.name}</span>.
-                  We have prepared your brief for{' '}
-                  <span className="font-semibold text-[#1F1F1F]">{submittedData.projectType}</span>{' '}
-                  ({submittedData.budgetRange}).
+                  We have received your inquiry
+                  {submittedData.projectType ? (
+                    <>
+                      {' '}
+                      for{' '}
+                      <span className="font-semibold text-[#1F1F1F]">
+                        {submittedData.projectType}
+                      </span>
+                    </>
+                  ) : null}
+                  {submittedData.budgetRange ? ` (${submittedData.budgetRange})` : ''}. Our Kerala
+                  studio team will respond within one business day.
                 </p>
 
-                <div className="mt-6 rounded-2xl border border-[#E4DDD0] bg-[#FAF7F2] p-5 text-xs leading-relaxed text-[#4A4742]">
-                  <p className="font-semibold text-[#1F1F1F]">Demo Form Preview Mode</p>
-                  <p className="mt-1">
-                    Connect this form to Formspree, Resend, or your backend webhook in{' '}
-                    <code className="rounded bg-[#EAE3D5] px-1.5 py-0.5 text-[#1F1F1F]">
-                      Contact.tsx
-                    </code>{' '}
-                    before deploying, or send this summary via your email client right now:
-                  </p>
-                </div>
-
                 <div className="mt-7 flex flex-wrap gap-3">
-                  <a
-                    href={buildMailtoHref(submittedData)}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#1F1F1F] px-6 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#FAF7F2] transition-colors hover:bg-[#33312E]"
-                  >
-                    Send via Email Client
-                  </a>
                   <button
                     type="button"
-                    onClick={() => setSubmittedData(null)}
+                    onClick={() => {
+                      setSubmittedData(null);
+                      setSubmitError('');
+                      setFormBannerError('');
+                    }}
                     className="cursor-pointer rounded-full border border-[#D9D0C1] px-6 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#1F1F1F] transition-colors hover:bg-[#FAF7F2]"
                   >
                     Submit Another Inquiry
@@ -333,13 +392,38 @@ export function Contact({ prefill }: ContactProps) {
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} noValidate className="space-y-5">
-                {formBannerError && (
+              <form onSubmit={handleSubmit} noValidate className="relative space-y-5">
+                {/* Honeypot field to trap automated spam bots */}
+                <div aria-hidden="true" className="sr-only">
+                  <label htmlFor="contact-botcheck">Leave this field blank</label>
+                  <input
+                    id="contact-botcheck"
+                    name="botcheck"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={botcheck}
+                    onChange={(e) => setBotcheck(e.target.value)}
+                  />
+                </div>
+
+                {(formBannerError || submitError) && (
                   <div
                     role="alert"
-                    className="rounded-xl border border-[#B94A48]/35 bg-[#FDF3F2] px-4 py-3 text-xs font-medium text-[#8C2D2B]"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B94A48]/35 bg-[#FDF3F2] px-4 py-3 text-xs font-medium text-[#8C2D2B]"
                   >
-                    {formBannerError}
+                    <span>{submitError || formBannerError}</span>
+                    {submitError && (
+                      <button
+                        type="button"
+                        disabled={isSubmitting}
+                        onClick={() => void performSubmit()}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#B94A48]/40 bg-white px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#8C2D2B] transition-colors hover:bg-[#FDF3F2] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                        Retry
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -546,10 +630,21 @@ export function Contact({ prefill }: ContactProps) {
                 <div className="pt-2">
                   <button
                     type="submit"
-                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#1F1F1F] px-7 py-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#FAF7F2] transition-colors hover:bg-[#33312E] sm:w-auto"
+                    disabled={isSubmitting}
+                    aria-busy={isSubmitting}
+                    className="inline-flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-full bg-[#1F1F1F] px-7 py-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#FAF7F2] transition-colors hover:bg-[#33312E] disabled:cursor-not-allowed disabled:opacity-65 sm:w-auto"
                   >
-                    Request Free Consultation
-                    <Send className="h-4 w-4" aria-hidden="true" />
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Sending Request...
+                      </>
+                    ) : (
+                      <>
+                        Request Free Consultation
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                      </>
+                    )}
                   </button>
                 </div>
               </form>

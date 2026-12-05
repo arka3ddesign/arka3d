@@ -1,17 +1,12 @@
-// ─── Portfolio Data ─────────────────────────────────────────────────────────
-export const PORTFOLIO_CATEGORIES = [
-  'All',
-  'Living Room',
-  'Bedroom',
-  'Kitchen',
-  'Office',
-  '3D Renders',
-] as const;
+import {
+  PORTFOLIO_CATEGORIES,
+  type PortfolioCategory,
+  type PortfolioProjectCategory,
+} from './siteConfig';
 
-export type PortfolioCategory = (typeof PORTFOLIO_CATEGORIES)[number];
-export type PortfolioProjectCategory =
-  | Exclude<PortfolioCategory, 'All' | '3D Renders'>
-  | 'Exterior';
+export { PORTFOLIO_CATEGORIES, type PortfolioCategory, type PortfolioProjectCategory };
+
+// ─── Portfolio Data ─────────────────────────────────────────────────────────
 
 export interface PortfolioProject {
   id: string;

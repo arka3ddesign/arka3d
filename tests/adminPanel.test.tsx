@@ -339,6 +339,71 @@ describe('ARKA Studio Admin & Public Fallback', () => {
     expect(screen.getByText('Ananya & Vivek Menon')).toBeInTheDocument();
   });
 
+  it('displays Exterior filter chip in order and shows only Exterior projects when selected', async () => {
+    const user = userEvent.setup();
+    render(<Portfolio onRequestSimilar={vi.fn()} />);
+
+    const tablist = screen.getByRole('tablist', { name: /Filter portfolio by space category/i });
+    const tabs = within(tablist).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual([
+      'All',
+      'Living Room',
+      'Bedroom',
+      'Kitchen',
+      'Office',
+      'Exterior',
+      '3D Renders',
+    ]);
+
+    await user.click(within(tablist).getByRole('tab', { name: 'Exterior' }));
+
+    expect(screen.getByText('Modern Villa — Night Elevation')).toBeInTheDocument();
+    expect(screen.queryByText('Living & Pooja Partition')).not.toBeInTheDocument();
+    expect(screen.queryByText('U-Shaped Modular Kitchen — Grey & Quartz')).not.toBeInTheDocument();
+  });
+
+  it('allows adding a portfolio project with the Exterior category in /admin', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <AdminDashboardPage />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Kochi Courtyard Villa')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Add Project/i }));
+    const modal = await screen.findByRole('dialog');
+
+    const categorySelect = within(modal).getByLabelText(/Category/i);
+    expect(within(categorySelect).getByRole('option', { name: 'Exterior' })).toBeInTheDocument();
+
+    await user.type(within(modal).getByLabelText(/Project Title/i), 'Munnar Hilltop Villa');
+    await user.selectOptions(categorySelect, 'Exterior');
+    await user.type(within(modal).getByLabelText(/Location/i), 'Munnar, Kerala');
+    await user.type(
+      within(modal).getByLabelText(/Description/i),
+      'Sloped-roof hillside villa facade render with natural stone cladding and terrace lighting.',
+    );
+
+    const coverFile = new File(['cover-bytes'], 'munnar-exterior.jpg', { type: 'image/jpeg' });
+    await user.upload(within(modal).getByLabelText(/Cover Image/i), coverFile);
+    await waitFor(() => {
+      expect(within(modal).getByAltText(/Cover Image preview/i)).toBeInTheDocument();
+    });
+
+    await user.click(within(modal).getByRole('button', { name: /Create Project/i }));
+
+    expect(await screen.findByText('Munnar Hilltop Villa')).toBeInTheDocument();
+    expect(cmsApi.createPortfolioProject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Munnar Hilltop Villa',
+        category: 'Exterior',
+      }),
+    );
+  });
+
   it('requests a password reset email from /admin/login and updates password on /admin/reset-password', async () => {
     const user = userEvent.setup();
     mockAuthState.session = null;

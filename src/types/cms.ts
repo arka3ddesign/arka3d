@@ -1,13 +1,9 @@
-export const CMS_PORTFOLIO_CATEGORIES = [
-  'Living Room',
-  'Bedroom',
-  'Kitchen',
-  'Office',
-  '3D Render',
-  'Other',
-] as const;
+import {
+  CMS_PORTFOLIO_CATEGORIES,
+  type CmsPortfolioCategory,
+} from '../data/siteConfig';
 
-export type CmsPortfolioCategory = (typeof CMS_PORTFOLIO_CATEGORIES)[number];
+export { CMS_PORTFOLIO_CATEGORIES, type CmsPortfolioCategory };
 
 export interface PortfolioProjectRow {
   id: string;
@@ -82,4 +78,29 @@ export interface PublicPerspectiveItem {
   quote: string;
   rating: number | null;
   photoUrl: string | null;
+}
+
+export const INQUIRY_STATUSES = ['new', 'contacted', 'closed'] as const;
+export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
+
+export interface InquiryRow {
+  id: string;
+  created_at: string;
+  name: string;
+  phone: string;
+  email: string;
+  project_type: string;
+  budget: string;
+  message: string;
+  status: InquiryStatus;
+}
+
+export interface InquirySubmissionInput {
+  name: string;
+  phone: string;
+  email: string;
+  projectType: string;
+  budgetRange: string;
+  message: string;
+  botcheck?: string;
 }

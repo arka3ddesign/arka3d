@@ -20,7 +20,7 @@ create table if not exists public.portfolio_projects (
   id uuid primary key default gen_random_uuid(),
   title text not null check (char_length(trim(title)) >= 2),
   category text not null check (
-    category in ('Living Room', 'Bedroom', 'Kitchen', 'Office', '3D Render', 'Other')
+    category in ('Living Room', 'Bedroom', 'Kitchen', 'Office', 'Exterior', '3D Render', 'Other')
   ),
   description text not null default '',
   location text not null default '',

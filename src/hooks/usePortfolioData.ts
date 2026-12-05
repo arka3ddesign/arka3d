@@ -40,7 +40,9 @@ function mapRowToPublic(row: PortfolioProjectRow): PublicPortfolioItem {
     scope:
       row.category === '3D Render'
         ? '3D Visualization · Interior Architecture'
-        : `${row.category} · Interior Design & 3D`,
+        : row.category === 'Exterior'
+          ? 'Exterior · Architectural 3D Visualization'
+          : `${row.category} · Interior Design & 3D`,
     is3DRender: row.category === '3D Render',
   };
 }

@@ -40,3 +40,36 @@ export const NAV_LINKS = [
   { label: 'Testimonials', href: '#testimonials' },
   { label: 'Contact', href: '#contact' },
 ] as const;
+
+/**
+ * Single source of truth for portfolio categories.
+ * Both the public filter chips and the admin panel dropdown derive from this list
+ * so public filters and CMS options never go out of sync.
+ */
+export const PORTFOLIO_CATEGORIES = [
+  'All',
+  'Living Room',
+  'Bedroom',
+  'Kitchen',
+  'Office',
+  'Exterior',
+  '3D Renders',
+] as const;
+
+export type PortfolioCategory = (typeof PORTFOLIO_CATEGORIES)[number];
+export type PortfolioProjectCategory = Exclude<PortfolioCategory, 'All' | '3D Renders'>;
+export type CmsPortfolioCategory = PortfolioProjectCategory | '3D Render' | 'Other';
+
+/**
+ * Assignable categories for the Admin CMS and Supabase `portfolio_projects.category`.
+ * Derived from `PORTFOLIO_CATEGORIES` (excluding `'All'`, mapping `'3D Renders'` -> `'3D Render'`,
+ * and appending `'Other'`) so public and admin categories stay synchronized.
+ */
+export const CMS_PORTFOLIO_CATEGORIES: readonly CmsPortfolioCategory[] = [
+  ...PORTFOLIO_CATEGORIES.flatMap((category): CmsPortfolioCategory[] => {
+    if (category === 'All') return [];
+    if (category === '3D Renders') return ['3D Render'];
+    return [category];
+  }),
+  'Other',
+];

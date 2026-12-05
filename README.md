@@ -52,6 +52,8 @@ The Studio Admin panel is accessible at `/admin` (intentionally omitted from pub
    - `public.page_views` (`id`, `created_at`, `path`, `visitor_id`, `session_id`, `referrer`, `device_type`, `browser`, `country`) & `public.site_events` (`id`, `event_name`, `path`, `label`, `created_at`, `visitor_id`) with `created_at` indexes.
    - Insert-only RLS policies for public visitors (`anon`) and read-only RLS policies for the authenticated admin.
    - Fast server-side SQL RPC functions `get_analytics_dashboard(p_days)` and `get_analytics_live_visitors()` so `/admin` never downloads raw event rows.
+4. For consultation inquiries, open another **New query**, paste [supabase-inquiries.sql](./supabase-inquiries.sql), and click **Run**.
+   This creates `public.inquiries` (`id`, `created_at`, `name`, `phone`, `email`, `project_type`, `budget`, `message`, `status`) with insert-only RLS for public visitors and full read/update/delete RLS for the authenticated admin.
 
 ### 3. Disable Public Signups, Create the Admin User & Set Redirect URL
 1. Go to **Authentication** → **Sign In / Providers** → **Email** (or **Authentication** → **Providers**).
@@ -66,10 +68,11 @@ The Studio Admin panel is accessible at `/admin` (intentionally omitted from pub
    ```bash
    cp .env.example .env
    ```
-2. Open **Project Settings** → **API** in your Supabase dashboard and fill in:
+2. Open **Project Settings** → **API** in your Supabase dashboard and get a Web3Forms access key at [web3forms.com](https://web3forms.com/), then fill in:
    ```env
    VITE_SUPABASE_URL=https://your-project-ref.supabase.co
    VITE_SUPABASE_ANON_KEY=your-supabase-anon-public-key
+   VITE_WEB3FORMS_KEY=your-web3forms-access-key
    ```
    - Never commit `.env` to Git (`.gitignore` excludes it automatically).
    - Never use the `service_role` secret key in frontend code — only `VITE_SUPABASE_ANON_KEY`.
@@ -81,6 +84,8 @@ The Studio Admin panel is accessible at `/admin` (intentionally omitted from pub
   - Upload a **Cover Image** plus multiple **Gallery Images** (drag & drop or browse; JPG/PNG/WebP up to 5 MB each; automatically resized/compressed client-side to max `1600px` wide before upload).
 - **Client Perspectives tab**:
   - Add, edit, publish/hide, reorder, and delete testimonials with optional 1–5 star rating and optional client photo.
+- **Inquiries tab**:
+  - View consultation requests (newest first) with a badge showing new inquiry count, toggle statuses (`New` / `Contacted` / `Closed`), open full inquiry details, and delete inquiries with confirmation.
 - **Analytics tab**:
   - View Today / Last 7 days / Last 30 days totals (`Total Visitors`, `Unique Visitors`, `Page Views`, `Sessions`), live active visitors (refreshed every 30s), daily line chart, device split donut chart, top pages, traffic sources (`Direct`, `Google`, `Instagram`, `WhatsApp`, `Other`), and tracked conversion events (`contact_submit`, `whatsapp_click`, `portfolio_open`).
   - Tracking automatically skips `/admin`, signed-in admin sessions, bots/crawlers, and visitors sending `Do Not Track` (`DNT`).
@@ -91,8 +96,8 @@ The Studio Admin panel is accessible at `/admin` (intentionally omitted from pub
 
 Because `/admin` and `/admin/login` use client-side routing (`BrowserRouter`), static hosts must rewrite unknown paths to `/index.html`:
 
-- **Vercel**: Included [vercel.json](./vercel.json) handles SPA rewrites automatically. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Project Settings → Environment Variables** before deploying.
-- **Netlify**: Included [public/_redirects](./public/_redirects) (`/* /index.html 200`) handles SPA rewrites automatically. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Site configuration → Environment variables**.
+- **Vercel**: Included [vercel.json](./vercel.json) handles SPA rewrites automatically. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_WEB3FORMS_KEY` under **Project Settings → Environment Variables** before deploying.
+- **Netlify**: Included [public/_redirects](./public/_redirects) (`/* /index.html 200`) handles SPA rewrites automatically. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_WEB3FORMS_KEY` under **Site configuration → Environment variables**.
 
 ---
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
-import { PORTFOLIO_CATEGORIES } from '../data/portfolio';
+import { PORTFOLIO_CATEGORIES } from '../data/siteConfig';
 import { usePortfolioData } from '../hooks/usePortfolioData';
 import { useReveal } from '../hooks/useReveal';
 import { trackSiteEvent } from '../lib/analytics';
